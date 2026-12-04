@@ -269,8 +269,20 @@ const RARE={
 "Name a car with a rotary engine":["Mazda Roadpacer","The Roadpacer was a Holden-built luxury sedan fitted with Mazda's rotary engine."],
 "Name a pickup truck model":["Studebaker Champ","Studebaker's Champ pickup borrowed the front end of its Lark car."],
 "Name a hybrid car model":["Lohner-Porsche","Ferdinand Porsche built the Lohner-Porsche Semper Vivus petrol-electric hybrid around 1900."]};
-function board(b){const l=parse(b.a),r=RARE[b.q],re=l.find(x=>x.name===r[0]);const mn=Math.min(...l.filter(x=>x!==re).map(x=>x.pct));if(re.pct>=mn)re.pct=+(mn/2).toFixed(3);re.rare=r[1];return l}
-const tierOf=e=>!e?0:e.rare?5:e.pct>=10?1:e.pct>=3?2:e.pct>=1?3:4;
+function board(b){const l=parse(b.a),r=RARE[b.q],re=l.find(x=>x.name===r[0]);const mn=Math.min(...l.filter(x=>x!==re).map(x=>x.pct));if(re.pct>=mn)re.pct=+(mn/2).toFixed(3);re.rare=r[1];re.lap=true;return l}
+const tierOf=e=>{if(!e)return 0;if(e.lap)return 5;const s=e.share??e.pct;return s>=10?1:s>=3?2:s>=1?3:4};
+/* ---- live answer stats (Supabase) ---- */
+const SB_URL="https://zsreriknyfornvwapjqs.supabase.co",SB_KEY="sb_publishable_Op-iF00coDjyo1xvvMqezQ_wRqwzeTp",live=SB_URL.startsWith("https://");
+const counts={};
+async function rpc(fn,body){const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);try{const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",signal:c.signal,headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});if(!r.ok)throw new Error(r.status);const tx=await r.text();return tx?JSON.parse(tx):null}finally{clearTimeout(t)}}
+async function loadCounts(qs){if(!live||!qs.length)return;try{const rows=await rpc("answer_counts",{p_prompts:qs});for(const q of qs)counts[q]={};for(const r of rows||[])(counts[r.prompt]||(counts[r.prompt]={}))[r.answer]=Number(r.n)}catch(e){}}
+function recordAnswer(q,name){if(!live)return;const k="rec-"+dayNo+"-"+q;try{if(localStorage.getItem(k))return;localStorage.setItem(k,"1")}catch(e){}
+  rpc("record_answer",{p_day:dayNo,p_prompt:q,p_answer:name}).then(()=>{const c=counts[q]||(counts[q]={});c[name]=(c[name]||0)+1}).catch(()=>{})}
+function stats(q,list){const c=counts[q]||{},N=Object.values(c).reduce((a,b)=>a+b,0),K=200,tot=list.reduce((a,e)=>a+e.pct,0);
+  for(const e of list){e.n=c[e.name]||0;e.share=(e.n+K*e.pct/tot)/(N+K)*100}
+  const min=Math.min(...list.map(e=>e.share)),cand=list.filter(e=>e.share<=min*1.000001),lap=cand.find(e=>e.rare)||cand[0];
+  for(const e of list)e.lap=e===lap;return N}
+const fmtP=s=>s==null?"?":s>=10?Math.round(s):s>=1?s.toFixed(1):s>=.1?s.toFixed(2):"<0.1";
 const M_PER_PT=10;
 
 const ET=()=>Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",second:"numeric",hourCycle:"h23"}).formatToParts(new Date()).map(x=>[x.type,x.value]));
@@ -357,7 +369,7 @@ let saved=null;try{saved=JSON.parse(localStorage.getItem(dayKey))}catch(e){}
 if(saved){$("go").textContent="TODAY'S RESULT ▸";}
 $("go").onclick=()=>{if(saved){log=saved.log;total=saved.total;goalDist=total*M_PER_PT;round=null;finish(true)}else start(false)};
 $("prac").onclick=()=>start(true);
-function start(pr){practice=pr;round=pr?pick(Math.floor(Math.random()*1e9)):daily(dayNo);qi=0;log=[];total=0;goalDist=0;target=120;hud(true);ask()}
+function start(pr){practice=pr;round=pr?pick(Math.floor(Math.random()*1e9)):daily(dayNo);loadCounts(round.map(r=>r.q));qi=0;log=[];total=0;goalDist=0;target=120;hud(true);ask()}
 function ask(){
   phase="count";hud(true);show("ask");$("ak").textContent=`PROMPT ${qi+1} OF 7`;$("aq").textContent=round[qi].q;
   $("ansbar").classList.remove("hide");const inp=$("in");inp.value="";inp.disabled=true;$("msg").innerHTML="";
@@ -389,30 +401,30 @@ function match(list,raw){const k=norm(raw);if(!k)return null;
   return bd<99?best:null}
 function submit(raw){
   if(phase!=="answer")return;phase="rev";clearInterval(timer);
-  const p=round[qi],e=match(p.list,raw),t=tierOf(e),T=TIERS[t];
-  log.push({q:p.q,you:raw.trim(),hit:e?e.name:null,pct:e?e.pct:null,t,p:T.pts});total+=T.pts;
+  const p=round[qi],N=stats(p.q,p.list),e=match(p.list,raw),t=tierOf(e),T=TIERS[t];
+  log.push({q:p.q,you:raw.trim(),hit:e?e.name:null,pct:e?e.share:null,n:e?e.n:0,t,p:T.pts});total+=T.pts;if(e)recordAnswer(p.q,e.name);
   $("ansbar").classList.add("hide");$("ask").classList.add("hide");
   const fl=$("fly");fl.textContent=raw.trim()?"“"+raw.trim()+"”":"…";fl.classList.remove("hide","go");void fl.offsetWidth;fl.classList.add("go");
   target=t?150+t*150:25;
   setTimeout(()=>{fl.classList.add("hide");goalDist=total*M_PER_PT;hud(true);
     $("rvbody").innerHTML=`<p class="tier" style="color:${T.c}">${T.n}</p>
       <p class="said">“${esc(e?e.name:(raw.trim()||"no answer"))}”</p>${e&&!e.keys.includes(norm(raw))?`<p class="line" style="margin:0">you typed “${esc(raw.trim())}”, counted as ${esc(e.name)}</p>`:""}
-      <p class="gain">${t?`+${T.pts} PTS · ${e.pct}% of players · +${T.pts*M_PER_PT}m`:"+0 PTS · 0m"}</p>
-      <p class="line">${T.line}${t===5?"<br>"+esc(e.rare):""}</p>`;
+      <p class="gain">${t?`+${T.pts} PTS · ${fmtP(e.share)}% of players${live&&N?` · ${e.n.toLocaleString()} chose it before you`:""} · +${T.pts*M_PER_PT}m`:"+0 PTS · 0m"}</p>
+      <p class="line">${T.line}${t===5&&e.rare?"<br>"+esc(e.rare):""}</p>`;
     $("nx").textContent=qi<6?"NEXT SECTOR ▸":"CHEQUERED FLAG ▸";show("rev");$("nx").focus();
     setTimeout(()=>target=110,1800)},reduce?50:1250)
 }
 $("nx").onclick=()=>{qi++;if(qi<7)ask();else finish(false)};
 function pctile(x){const m=230,sd=100,z=(x-m)/sd,t=1/(1+.3275911*Math.abs(z)/Math.SQRT2),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-z*z/2);return Math.max(1,Math.min(99,Math.round(50*(1+Math.sign(z)*y))))}
-function finish(fromSave){
-  round=null;target=70;
+async function finish(fromSave){
+  round=null;target=70;await loadCounts(log.map(r=>r.q));
   if(!fromSave&&!practice){try{localStorage.setItem(dayKey,JSON.stringify({log,total}));saved={log,total}}catch(e){}}
   hud(false);const pc=pctile(total),MX=700,mean=230,sd=100;
-  const lists=Object.fromEntries(BANK.map(b=>[b.q,board(b)]));
+  const lists=Object.fromEntries(BANK.map(b=>[b.q,board(b)]));for(const r of log)if(lists[r.q])stats(r.q,lists[r.q]);
   const date=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",month:"short",day:"numeric"}).format(new Date());
   let d="";for(let x=0;x<=MX;x+=5)d+=`${x?"L":"M"}${x},${(118-104*Math.exp(-((x-mean)**2)/(2*sd*sd))).toFixed(1)} `;
   const yx=Math.min(MX,total),yy=118-104*Math.exp(-((yx-mean)**2)/(2*sd*sd)),best=Math.max(...log.map(r=>r.p));
-  const chip=x=>{const t=tierOf(x);return`<span class="chip${x.rare?" rare":""}"><i style="background:${TIERS[t].c}"></i><span>${esc(x.name)}${x.rare?`<small>${esc(x.rare)}</small>`:""}</span><em style="color:${TIERS[t].c}">+${TIERS[t].pts}</em></span>`};
+  const chip=x=>{const t=tierOf(x);return`<span class="chip${x.lap?" rare":""}"><i style="background:${TIERS[t].c}"></i><span>${esc(x.name)}${x.lap&&x.rare?`<small>${esc(x.rare)}</small>`:""}</span><em style="color:${TIERS[t].c}">+${TIERS[t].pts}</em></span>`};
   $("rp").innerHTML=`<div class="flag"></div>
   <div class="pad">
    <div class="kick"><span>${practice?"PRACTICE SESSION":"RACE #"+dayNo}</span><span>${esc(date)}</span></div>
@@ -434,17 +446,17 @@ function finish(fromSave){
      <div class="ax">${[0,100,200,300,400,500,600,700].map(v=>`<span>${v}</span>`).join("")}</div>
    </div>
    <h3 class="hd">Sector by sector <span>tap a row for every answer</span></h3>
-   <div class="tower">${log.map((r,i)=>{const l=lists[r.q]||[],T=TIERS[r.t],rest=[...l].sort((a,b)=>tierOf(b)-tierOf(a)||a.pct-b.pct);return`<div class="tr${r.p===best&&best>0?" top":""}">
+   <div class="tower">${log.map((r,i)=>{const l=lists[r.q]||[],T=TIERS[r.t],rest=[...l].sort((a,b)=>tierOf(b)-tierOf(a)||a.share-b.share);return`<div class="tr${r.p===best&&best>0?" top":""}">
      <button aria-expanded="false" data-i="${i}"><span class="sn">S${i+1}</span>
       <span class="tq"><span class="q">${esc(r.q)}</span><span class="a">${esc(r.hit||r.you||"No answer")}</span>
-       <span class="meta"><span class="pill" style="--c:${T.c}">${T.n}</span>${r.hit?`about ${r.pct}% of players`:"not on the board"}</span></span>
+       <span class="meta"><span class="pill" style="--c:${T.c}">${T.n}</span>${r.hit?`about ${fmtP(r.pct)}% of players${r.n?` · ${r.n.toLocaleString()} chose this`:""}`:"not on the board"}</span></span>
       <span class="tp" style="color:${T.c}">${r.p}</span>
       <span class="bar"><i style="width:${r.p}%;background:${T.c}"></i></span></button>
      <div class="all hide" id="al${i}">${rest.map(chip).join("")}</div></div>`}).join("")}</div>
   </div>
   <div class="foot"><button class="btn" id="cp">COPY RESULT</button><button class="link" id="again">Practice round</button><button class="link" id="home">Title screen</button><span class="next" id="next2"></span></div>
   <p class="note pad2" id="cpm"></p>
-  <p class="note pad2">Answer shares are estimates; the curve and percentile are against a simulated field.</p>`;
+  <p class="note pad2">${live?"Answer shares blend real player answers with starting estimates; the more people play, the more they reflect real players. The curve and percentile are still simulated.":"Answer shares are estimates; the curve and percentile are against a simulated field."}</p>`;
   show("res");$("res").scrollTop=0;tickNext();
   document.querySelectorAll(".tr button").forEach(b=>b.onclick=()=>{const a=$("al"+b.dataset.i),o=a.classList.toggle("hide");b.setAttribute("aria-expanded",String(!o));b.parentElement.classList.toggle("open",!o)});
   $("cp").onclick=async()=>{const t=`RACEILLION ${practice?"practice":"#"+dayNo}: ${total} pts\n`+log.map(r=>["⬛","⬜","🟦","🟥","🟪","🟨"][r.t]).join("");try{await navigator.clipboard.writeText(t);$("cpm").textContent="Copied to clipboard."}catch(e){$("cpm").textContent=t}};
