@@ -1,0 +1,46 @@
+// Polymarket's public market data: no account or key. Used to fill in a bet and to read its final result.
+import { fail } from '../public/room.js';
+
+const API = 'https://gamma-api.polymarket.com';
+export const SPORTS = { nba: 'nba', nfl: 'nfl', nhl: 'nhl', cfb: 'cfb', cbb: 'ncaa-basketball', soccer: 'soccer' };
+
+async function get(path) {
+  const r = await fetch(API + path, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+  if (r.status === 404) return null;
+  if (!r.ok) fail('Polymarket did not answer. Try again, or type the bet in yourself.');
+  return r.json();
+}
+export const market = slug => get('/markets/slug/' + encodeURIComponent(slug));
+
+export async function games(sport) {
+  if (!Object.hasOwn(SPORTS, sport)) fail('Choose a sport.');
+  const now = new Date(), end = new Date(now.getTime() + 3 * 864e5);
+  const list = await get(`/events?limit=100&closed=false&order=startTime&ascending=true&tag_slug=${SPORTS[sport]}&start_time_min=${now.toISOString()}&start_time_max=${end.toISOString()}`) || [];
+  // A game's own event ends in its date; exact margins, first scorers and the like are separate events.
+  return list.filter(e => /-\d{4}-\d\d-\d\d$/.test(e.slug) && new Date(e.startTime) < end).slice(0, 60).map(e => ({ slug: e.slug, title: e.title, start: e.startTime }));
+}
+
+const signed = n => (n > 0 ? '+' : '') + n;
+// One market as two choices in plain words, or null when it cannot be read.
+export function choices(m) {
+  try {
+    const names = JSON.parse(m.outcomes), prices = JSON.parse(m.outcomePrices).map(Number), type = m.sportsMarketType || '', q = m.question;
+    if (names.length !== 2 || m.closed) return null;
+    const ou = /^(.*?):?\s*O\/U\s*([\d.]+)$/.exec(q);
+    const text = i => /moneyline/.test(type) && names[0] !== 'Yes' ? names[i] + (type === 'moneyline' ? ' to win' : ' ' + type.replace(/_?moneyline/, '').replace(/_/g, ' ') + ' winner')
+      : /spreads?$/.test(type) && m.line != null ? names[i] + ' ' + signed(i ? -m.line : m.line) + (type === 'spreads' ? '' : ' (' + type.replace(/_?spreads?/, '').replace(/_/g, ' ') + ')')
+      : ou ? ou[1] + (i ? ' under ' : ' over ') + ou[2]
+      : names[0] === 'Yes' ? q + (i ? ' No' : ' Yes') : q + ': ' + names[i];
+    return names.map((name, side) => ({ slug: m.slug, side, name, text: text(side).trim(), price: prices[side] })).filter(c => c.price > .01 && c.price < .99);
+  } catch { return null; }
+}
+export async function bets(from) {
+  const slug = String(from || '').trim().split(/[?#]/)[0].split('/').filter(Boolean).at(-1)?.toLowerCase() || '';
+  if (!/^[a-z0-9-]{3,200}$/.test(slug)) fail('Paste the link to the game or bet on Polymarket.');
+  const [event, props] = await Promise.all([get('/events/slug/' + slug), get('/events/slug/' + slug + '-player-props')]);
+  let list = [...(event?.markets || []), ...(props?.markets || [])], title = event?.title, start = event?.startTime;
+  if (!event) { const m = await market(slug); if (!m) fail('That link was not found. Paste the link to the game or bet.'); list = [m]; title = m.events?.[0]?.title || m.question; start = m.gameStartTime; }
+  if (/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\+00$/.test(start || '')) start = start.replace(' ', 'T').replace('+00', 'Z');
+  const order = ['moneyline', 'spreads', 'totals'], rank = m => { const i = order.indexOf(m.sportsMarketType); return i < 0 ? 9 : i; };
+  return { title, start, bets: list.sort((a, b) => rank(a) - rank(b)).flatMap(m => choices(m) || []) };
+}

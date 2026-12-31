@@ -1,0 +1,9 @@
+{
+  "name": "abdullahs-playbook",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "PLAYBOOK", "class_name": "Playbook" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Playbook"] }],
+  "observability": { "enabled": true }
+}
