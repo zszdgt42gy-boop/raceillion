@@ -1,3 +1,4 @@
+import { sides } from '../public/teams.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../public/room.js';
@@ -61,6 +62,20 @@ test('the $100 comes out once at $200, and days use Eastern time', () => {
   const picks = [p(1, 50, 'win', '2027-01-02T01:00:00Z'), p(2, 50, 'win', '2027-01-02T03:00:00Z'), p(3, 20, 'loss', '2027-01-03T18:00:00Z'), { ...p(4, 10, undefined, '2027-01-04T18:00:00Z') }];
   const s = series(picks); assert.deepEqual([s.bank, s.out, s.outAt, s.risk, s.free, s.total], [80, 100, 2, 10, 70, 180]);
   const t = tally(picks); assert.deepEqual(t.days['2027-01-01'], { pnl: 100, n: 2, open: 0 }); assert.deepEqual(month(t.days, '2027-01'), { pnl: 80, bets: 2, up: 1, down: 1 });
+});
+test('reactions: one each, counted without names, gone with the post or the person', () => {
+  const { r, db } = setup(); r.act('host', bet()); r.act('host', { a: 'msg', text: 'hi' });
+  r.act('a', { a: 'react', on: 'p1', face: '🔥' }); r.act('a', { a: 'react', on: 'p1', face: '💰' }); r.act('b', { a: 'react', on: 'p1', face: '💰' }); r.act('b', { a: 'react', on: 'm1', face: '🔥' });
+  assert.deepEqual(r.view('a').faces.p1, { c: { '💰': 2 }, mine: '💰' }); assert.ok(!JSON.stringify(r.view('host').faces).includes('"b"'));
+  r.act('a', { a: 'react', on: 'p1', face: '💰' }); assert.deepEqual(r.view('a').faces.p1, { c: { '💰': 1 } });
+  assert.throws(() => r.act('a', { a: 'react', on: 'p1', face: '<b>' })); assert.throws(() => r.act('a', { a: 'react', on: 'p9', face: '🔥' }));
+  r.act('host', { a: 'unsay', id: 1 }); assert.equal(r.view('a').faces.m1, undefined);
+  r.drop('b'); assert.deepEqual(r.view('a').faces, {}); assert.ok(![...db.keys()].some(k => k.startsWith('react:')));
+});
+test('team colors', () => {
+  assert.deepEqual(sides('Heat vs. Thunder', 'nba-mia-okc').map(s => s.c), ['#98002e', '#007ac1']);
+  assert.notEqual(sides('Jets vs. Kings', 'nhl-x')[0].c, sides('Jets vs. Dolphins', 'nfl-x')[0].c);
+  assert.equal(sides('Portland Trail Blazers @ Boston Celtics')[0].c, '#e03a3e'); assert.equal(sides('Some final').length, 1);
 });
 test('reading a settled market', () => {
   const m = (closed, prices) => ({ closed, outcomes: '["Lakers","Pelicans"]', outcomePrices: JSON.stringify(prices) }), side = { side: 1, name: 'Pelicans' };

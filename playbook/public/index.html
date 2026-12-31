@@ -4,58 +4,62 @@
 <title>Abdullah's Playbook</title>
 <meta name="description" content="Abdullah's bets as they go up, with every win and loss on the record. Members only.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0a0a08">
+<meta name="theme-color" content="#e0ad48">
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=Figtree:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=Figtree:wght@400;500;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head><body>
 <div id="gate">
-<header class="brand"><svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><path d="M29 2 56 29 29 56 2 29Z"/><path class="in" d="M29 8 50 29 29 50 8 29Z"/><text x="29" y="36" text-anchor="middle">A</text></svg>
-<h1>Abdullah's Playbook</h1><p class="lede">January $100 to $5k</p></header>
-<div class="card" id="gatecard"><p id="gateload">Loading…</p>
-<form id="join" hidden><h2>Join</h2>
-<label>Pick a username<input id="j-name" required maxlength="24" autocomplete="off" autocapitalize="off"></label>
-<p class="dim">Don't use your full name. Everyone who joins can see your username, the bets you tail, your record and your PnL.</p>
-<label class="check"><input type="checkbox" id="j-age" required><span>I am of legal betting age where I live.</span></label>
+<header><h1 class="name">Abdullah's Playbook</h1><p>January $100 to $5k</p></header>
+<p id="gateload" class="dim">Loading…</p>
+<form id="join" hidden>
+<label>Username<input id="j-name" required maxlength="24" autocomplete="off" autocapitalize="off"></label>
+<p class="dim">Everyone who joins can see your username, the bets you tail and your PnL. Don't use your full name.</p>
+<label class="check"><input type="checkbox" id="j-age" required><span>I am of legal betting age where I live</span></label>
 <button class="main">Join</button><button type="button" class="link" data-show="signin">I already joined</button></form>
-<form id="signin" hidden><h2>Sign in</h2>
-<label>Your sign-in code<input id="s-code" type="password" required maxlength="100" autocomplete="current-password"></label>
-<button class="main">Sign in</button><p class="dim">New here? Open the invite link from the group chat.</p></form>
-<div id="code" hidden><h2>Save this code</h2><p>It signs you in on another phone or if you get signed out. We don't have your email, so it can't be sent again.</p><p id="mycode"></p><button class="main" id="codeok">I saved it</button></div>
-<p class="msg" id="gatemsg" role="status"></p></div>
-<p class="small">$5k is a long shot and most people will not reach it. Only bet money you are fine losing. Help in the US: <a href="tel:18006973738">1-800-MY-RESET</a></p>
+<form id="signin" hidden>
+<label>Sign-in code<input id="s-code" type="password" required maxlength="100" autocomplete="current-password"></label>
+<button class="main">Sign in</button><p class="dim">New here? Use the invite link from the group chat.</p></form>
+<div id="code" hidden><h2>Save this code</h2><p id="mycode"></p><p class="dim">You need it to sign in again. It can't be sent to you later.</p><button class="main" id="codeok">I saved it</button></div>
+<p class="msg" id="gatemsg" role="status"></p>
+<p class="risk">$5k is a long shot and most people won't reach it. Only bet what you can afford to lose. Help in the US: <a href="tel:18006973738">1-800-MY-RESET</a></p>
 </div>
 <div id="app" hidden>
-<div id="top"><strong>Abdullah's Playbook</strong><span id="live" role="status">Connecting</span></div>
-<nav id="tabs"><button data-tab="bets">Bets</button><button data-tab="abdullah">Abdullah's PnL</button><button data-tab="members">Members' PnL</button><button data-tab="rules">Rules</button><button data-tab="manage" hidden>Manage</button></nav>
+<div id="bar"><div id="top"><strong class="name">Abdullah's Playbook</strong><p><b id="pnl"></b><span id="rec"></span></p></div>
+<p id="live" role="status"></p>
+<nav id="tabs"><button data-tab="bets">Bets</button><button data-tab="abdullah">Abdullah's PnL</button><button data-tab="members">Members</button><button data-tab="rules">Rules</button><button data-tab="manage" hidden>Manage</button></nav></div>
 <main id="main">
-<section id="bets"><div id="feed"></div>
-<div id="composer" hidden><button class="main" id="newbet">New bet</button><form id="say"><input id="saytext" maxlength="1000" placeholder="Message everyone" aria-label="Message everyone" autocomplete="off"><button>Post</button></form><p class="msg" id="saymsg" role="status"></p></div></section>
+<section id="bets"><div id="feed"></div></section>
 <section id="abdullah" hidden></section>
 <section id="members" hidden></section>
-<section id="rules" hidden><h2>How it works</h2><ul class="rules"><li>Start with $100 you are fine losing.</li><li>Stake 25% of your current bankroll, one straight bet a day at most.</li><li>Skip a bet if your odds are worse than the limit on the card.</li><li>At $200, withdraw your original $100 and play on with the rest.</li><li>No reloading, and no bigger bets to catch up.</li></ul>
-<h2>Tailing</h2><ul class="rules"><li>Place the bet yourself first, then tap Tail and enter what you bet and the odds you got.</li><li>Tailing closes when the game starts. After that nobody can add, change or remove a tail.</li><li>This site only keeps track. It never holds money and never places a bet.</li></ul>
-<h2>The record</h2><ul class="rules"><li>Bets can't be deleted. A changed bet or a corrected result says so on the card.</li><li>Members enter their own amounts and odds, so members' numbers are self-reported. Nobody checks them.</li><li>PnL leaves out betting fees.</li></ul>
-<div class="card risk"><h2>Before you tail</h2><p>$5k is a long shot and most people will not reach it. Your $100 is at risk until you have actually withdrawn it, and some people will lose it first. A past record does not tell you the next bet wins.</p><p>Legal betting age only. If it stops being fun, stop. Help in the US: <a href="tel:18006973738">1-800-MY-RESET</a> (1-800-697-3738).</p></div>
-<h2>Your account</h2><p>You are signed in as <b id="whoami"></b>.</p><div class="btns"><button id="signout">Sign out</button><button id="leave">Delete my account</button></div><p class="msg" id="accmsg" role="status"></p></section>
-<section id="manage" hidden><h2>Invite link</h2><p>Post this in the group chat. Anyone who has it can join.</p><input id="invite" readonly aria-label="Invite link"><div class="btns"><button class="main" id="copyinvite">Copy link</button><button id="newinvite">Make a new link</button></div>
-<h2>Who sees members' PnL</h2><label class="check"><input type="checkbox" id="openset"><span>All members can see each other's tails, record and PnL</span></label>
+<section id="rules" hidden>
+<h2>The series</h2><ul><li>Start with $100 you can afford to lose.</li><li>One straight bet a day at most, 25% of your bankroll.</li><li>Skip it if your odds are worse than the limit.</li><li>At $200, take your original $100 out.</li><li>No reloading and no chasing.</li></ul>
+<h2>Tailing</h2><ul><li>Place your bet first, then tap Tail and enter your amount and odds.</li><li>Tailing closes when the game starts.</li><li>This site only keeps track. It never holds money or places bets.</li></ul>
+<h2>The record</h2><ul><li>Bets can't be deleted, and changes are marked.</li><li>Results come from Polymarket when it lists the bet. Abdullah grades the rest, and those are marked.</li><li>Members enter their own numbers. Nobody checks them.</li><li>PnL leaves out betting fees.</li></ul>
+<h2>The risk</h2><p>$5k is a long shot and most people won't reach it. Your $100 is at risk until you withdraw it, and some people will lose it first. A good record doesn't mean the next bet wins.</p><p>Legal betting age only. If it stops being fun, stop. Help in the US: <a href="tel:18006973738">1-800-MY-RESET</a> (1-800-697-3738).</p>
+<h2>Your account</h2><p>Signed in as <b id="whoami"></b></p><div class="btns"><button id="signout">Sign out</button><button id="leave">Delete my account</button></div><p class="msg" id="accmsg" role="status"></p></section>
+<section id="manage" hidden><h2>Invite link</h2><input id="invite" readonly aria-label="Invite link"><div class="btns"><button class="main" id="copyinvite">Copy link</button><button id="newinvite">Make a new link</button></div>
+<label class="check"><input type="checkbox" id="openset"><span>Members can see each other's tails and PnL</span></label>
 <h2>Members</h2><ul id="people"></ul><p class="msg" id="manmsg" role="status"></p></section>
-</main></div>
+</main>
+<p class="risk" id="foot">$5k is a long shot. Only bet what you can afford to lose. Help in the US: <a href="tel:18006973738">1-800-MY-RESET</a></p>
+<div id="composer" hidden><p class="msg" id="saymsg" role="status"></p><form id="say"><button type="button" class="main" id="newbet">New bet</button><input id="saytext" maxlength="1000" placeholder="Message" aria-label="Message everyone" autocomplete="off"><button id="saygo">Post</button></form></div>
+</div>
 <dialog id="betbox"><form id="betform"><h2 id="bettitle">New bet</h2>
-<fieldset id="finder"><legend>Find it on Polymarket and it grades itself</legend><div class="btns" id="sports"></div><label>Or paste a Polymarket link<input id="f-link" inputmode="url" autocomplete="off"></label><input id="f-find" placeholder="Search the bets, like Reaves points" aria-label="Search the bets" hidden autocomplete="off"><div id="found"></div></fieldset>
-<p id="linked" hidden><span></span> <button type="button" class="link" id="unlink">Grade it myself instead</button></p>
+<div id="finder" class="wide"><p class="dim">Pick a game and it grades itself.</p><div class="btns" id="sports"></div><input id="f-find" placeholder="Search, like Reaves points" aria-label="Search the bets" hidden autocomplete="off"><div id="found"></div><label>Or paste a Polymarket link<input id="f-link" inputmode="url" autocomplete="off"></label></div>
+<p id="linked" class="dim wide" hidden><span></span> <button type="button" class="link" id="unlink">Pick another</button></p>
+<div id="fields" class="wide">
 <label class="wide">Bet<input id="f-pick" required maxlength="100" autocomplete="off"></label>
 <label class="wide">Game<input id="f-game" required maxlength="90" autocomplete="off"></label>
 <label>Odds<input id="f-odds" required maxlength="8" placeholder="-110 or 0.55" autocomplete="off"></label>
-<label>Skip if worse than<input id="f-worst" required maxlength="8" placeholder="-125 or 0.58" autocomplete="off"></label>
+<label>Limit<input id="f-worst" required maxlength="8" placeholder="-125 or 0.58" autocomplete="off"></label>
 <label>Amount<input id="f-amt" required inputmode="decimal" maxlength="10" autocomplete="off"></label>
-<label>Game starts<input id="f-start" type="datetime-local" required></label>
+<label>Starts<input id="f-start" type="datetime-local" required></label>
 <p class="dim wide" id="amthint"></p>
-<label class="wide">Note (optional)<input id="f-note" maxlength="300" autocomplete="off"></label>
-<p class="msg wide" id="betmsg" role="status"></p><div class="btns wide"><button class="main" id="betpost">Post bet</button><button type="button" data-close>Cancel</button></div></form></dialog>
-<dialog id="tailbox"><form id="tailform"><h2>Tail this bet</h2><p id="tailwhat"></p><p class="dim">Enter what you really bet. Everyone here can see it.</p>
+<label class="wide">Note (optional)<input id="f-note" maxlength="300" autocomplete="off"></label></div>
+<p class="msg wide" id="betmsg" role="status"></p><div class="btns wide"><button class="main" id="betpost">Post bet</button><button type="button" id="byhand">Enter it myself</button><button type="button" data-close>Cancel</button></div></form></dialog>
+<dialog id="tailbox"><form id="tailform"><h2 id="tailwhat"></h2><p class="dim">Enter what you actually bet.</p>
 <label>Amount<input id="t-amt" required inputmode="decimal" maxlength="10" autocomplete="off"></label><label>Your odds<input id="t-odds" required maxlength="8" autocomplete="off"></label>
-<p class="wide" id="tailpay" role="status"></p><p class="msg wide" id="tailmsg" role="status"></p><div class="btns wide"><button class="main">Save tail</button><button type="button" id="untail">Remove tail</button><button type="button" data-close>Cancel</button></div></form></dialog>
+<p class="dim wide" id="tailpay" role="status"></p><p class="msg wide" id="tailmsg" role="status"></p><div class="btns wide"><button class="main">Save tail</button><button type="button" id="untail">Remove</button><button type="button" data-close>Cancel</button></div></form></dialog>
 </body></html>
