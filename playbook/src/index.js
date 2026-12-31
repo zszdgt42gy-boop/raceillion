@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Room, fail } from '../public/room.js';
 import { settled } from '../public/rules.js';
-import { games, bets, market } from './markets.js';
+import { games, bets, market, quote } from './markets.js';
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } });
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 32 characters, so a byte maps evenly
@@ -148,11 +148,23 @@ export class Playbook extends DurableObject {
       d = JSON.parse(raw);
       const { who } = ws.deserializeAttachment();
       let extra;
-      if (['kick', 'games', 'bets'].includes(d.a) && who !== 'host') fail('Only Abdullah can do that.');
+      if (['kick', 'games', 'bets', 'price'].includes(d.a) && who !== 'host') fail('Only Abdullah can do that.');
       if (d.a === 'kick') await this.remove(String(d.id));
       else if (d.a === 'games') extra = await games(d.sport);
       else if (d.a === 'bets') extra = await bets(d.from);
-      else { this.send(this.room.act(who, d.a === 'invite' ? { a: 'invite', code: code(10) } : d)); if (['pick', 'fix', 'grade'].includes(d.a)) await this.plan(); }
+      else if (d.a === 'price') extra = await quote(d.mkt || {}, d.amt);
+      else {
+        if (d.a === 'pick' || d.a === 'fix') {
+          delete d.priced;
+          if (d.mkt && who === 'host') {
+            // The price is read again here, so a bet never goes up at an old one. If it moved, Abdullah sees the new one first.
+            const kept = this.room.kept(d), now = kept ? null : await quote(d.mkt, d.amt);
+            if (now && +now.price !== +d.odds) return ws.send(JSON.stringify({ e: 'ok', q: d.q, extra: { moved: now } }));
+            Object.assign(d, kept || { odds: now.price, priced: now.at });
+          }
+        }
+        this.send(this.room.act(who, d.a === 'invite' ? { a: 'invite', code: code(10) } : d)); if (['pick', 'fix', 'grade'].includes(d.a)) await this.plan();
+      }
       ws.send(JSON.stringify({ e: 'ok', q: d.q, extra }));
     } catch (e) {
       if (!e.say) console.error(e);

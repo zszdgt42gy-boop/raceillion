@@ -1,7 +1,8 @@
 // Polymarket's public market data: no account or key. Used to fill in a bet and to read its final result.
 import { fail } from '../public/room.js';
+import { fill } from '../public/rules.js';
 
-const API = 'https://gamma-api.polymarket.com';
+const API = 'https://gamma-api.polymarket.com', BOOK = 'https://clob.polymarket.com';
 export const SPORTS = { nba: 'nba', nfl: 'nfl', nhl: 'nhl', cfb: 'cfb', cbb: 'ncaa-basketball', soccer: 'soccer' };
 
 async function get(path) {
@@ -11,6 +12,27 @@ async function get(path) {
   return r.json();
 }
 export const market = slug => get('/markets/slug/' + encodeURIComponent(slug));
+
+// What one side costs to buy right now. This reads the order book, because a market's listed prices are midpoints,
+// and /price?side=BUY returned the highest bid when checked against polymarket.com on 31 December 2026.
+const known = new Map();
+export async function quote({ slug, side, name }, amt) {
+  const no = 'Polymarket\'s price is not available right now, so nothing was posted.';
+  if (!/^[a-z0-9-]{3,200}$/.test(slug) || ![0, 1].includes(side)) fail('Choose the bet from the list again.');
+  try {
+    let m = known.get(slug);
+    if (!m || m.until < Date.now()) {
+      const x = await market(slug); if (!x || x.closed || x.acceptingOrders === false) fail('Polymarket has closed this bet.');
+      m = { ids: JSON.parse(x.clobTokenIds), names: JSON.parse(x.outcomes), rate: x.feesEnabled ? x.feeSchedule?.rate || 0 : 0, until: Date.now() + 6e4 };
+      if (known.size > 200) known.clear(); known.set(slug, m);
+    }
+    if (m.names[side] !== name) fail('Choose the bet from the list again.');
+    const r = await fetch(BOOK + '/book?token_id=' + m.ids[side], { headers: { accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    if (!r.ok) fail(no);
+    const f = fill((await r.json()).asks, +amt); if (!f) fail('Nobody is selling this side on Polymarket right now.');
+    return { ...f, rate: m.rate, at: new Date().toISOString() };
+  } catch (e) { if (e.say) throw e; console.error('price', e); fail(no); }
+}
 
 export async function games(sport) {
   if (!Object.hasOwn(SPORTS, sport)) fail('Choose a sport.');
@@ -24,7 +46,7 @@ const signed = n => (n > 0 ? '+' : '') + n;
 // One market as two choices in plain words, or null when it cannot be read.
 export function choices(m) {
   try {
-    const names = JSON.parse(m.outcomes), prices = JSON.parse(m.outcomePrices).map(Number), type = m.sportsMarketType || '', q = m.question;
+    const names = JSON.parse(m.outcomes), prices = m.bestAsk > 0 && m.bestBid > 0 ? [m.bestAsk, +(1 - m.bestBid).toFixed(4)] : JSON.parse(m.outcomePrices).map(Number), type = m.sportsMarketType || '', q = m.question;
     if (names.length !== 2 || m.closed) return null;
     const ou = /^(.*?):?\s*O\/U\s*([\d.]+)$/.exec(q);
     const text = i => /moneyline/.test(type) && names[0] !== 'Yes' ? names[i] + (type === 'moneyline' ? ' to win' : ' ' + type.replace(/_?moneyline/, '').replace(/_/g, ' ') + ' winner')

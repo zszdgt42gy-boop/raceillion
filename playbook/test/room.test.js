@@ -2,7 +2,7 @@ import { sides } from '../public/teams.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../public/room.js';
-import { odds, tally, series, settled, month } from '../public/rules.js';
+import { odds, tally, series, settled, month, fill, american } from '../public/rules.js';
 import { choices } from '../src/markets.js';
 
 const at = s => new Date(s).getTime();
@@ -71,6 +71,17 @@ test('reactions: one each, counted without names, gone with the post or the pers
   assert.throws(() => r.act('a', { a: 'react', on: 'p1', face: '<b>' })); assert.throws(() => r.act('a', { a: 'react', on: 'p9', face: '🔥' }));
   r.act('host', { a: 'unsay', id: 1 }); assert.equal(r.view('a').faces.m1, undefined);
   r.drop('b'); assert.deepEqual(r.view('a').faces, {}); assert.ok(![...db.keys()].some(k => k.startsWith('react:')));
+});
+test('the buy price is the cheapest ask, and a bigger order can pay more', () => {
+  const asks = [{ price: '0.51', size: '100' }, { price: '0.5', size: '10' }, { price: '0.49', size: '20' }];
+  assert.deepEqual(fill(asks, 5), { price: '0.49', avg: .49 }); assert.ok(Math.abs(fill(asks, 14.8).avg - 14.8 / 30) < 1e-9);
+  assert.equal(fill(asks, 1e4).avg, null); assert.equal(fill([], 5), null); assert.equal(fill(asks, NaN).price, '0.49');
+  assert.equal(odds('0.4975').t, '49.75¢'); assert.equal(american(odds('0.49').p), '+104'); assert.equal(american(odds('0.82').p), '-456');
+});
+test('a posted price is kept when only the amount changes', () => {
+  const { r } = setup(), mkt = { slug: 'nba-x', side: 0, name: 'Heat' }; r.act('host', bet({ odds: '0.49', worst: '0.52', mkt, priced: '2027-01-01T12:00:00.000Z' }));
+  assert.equal(r.picks[0].priced, '2027-01-01T12:00:00.000Z'); assert.equal(r.kept({ a: 'fix', n: 1, mkt }).odds, '0.49'); assert.equal(r.kept({ a: 'fix', n: 1, mkt: { ...mkt, side: 1 } }), null); assert.equal(r.kept({ a: 'pick', mkt }), null);
+  r.act('host', { a: 'msg', text: 'x' }); r.act('host', bet({ pick: 'typed', priced: 'x', amt: 1 })); assert.equal(r.picks[1].priced, undefined);
 });
 test('team colors', () => {
   assert.deepEqual(sides('Heat vs. Thunder', 'nba-mia-okc').map(s => s.c), ['#98002e', '#007ac1']);

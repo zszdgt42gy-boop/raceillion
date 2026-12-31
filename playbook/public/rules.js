@@ -8,9 +8,21 @@ export function odds(v) {
   if (!/^[+-]?\d{0,5}\.?\d{1,4}$/.test(s)) return null;
   const n = +s;
   if (/^[+-]/.test(s) || n >= 100) return Math.abs(n) >= 100 ? { t: (n > 0 ? '+' : '') + n, p: n > 0 ? n / 100 : 100 / -n } : null;
-  if (n > 0 && n < 1) return { t: +(n * 100).toFixed(1) + '¢', p: 1 / n - 1 };
+  if (n > 0 && n < 1) return { t: +(n * 100).toFixed(2) + '¢', p: 1 / n - 1 };
   if (n > 1) return { t: n + '¢', p: 100 / n - 1 };
   return null;
+}
+
+// A contract price as American odds, for people who read those.
+export const american = p => p >= 1 ? '+' + Math.round(p * 100) : '-' + Math.round(100 / p);
+
+// Reads an order book's asks [{price, size}]. price is the cheapest one, as Polymarket writes it: what its Buy button shows.
+// avg is what a market order for amt dollars would pay per share, or null when there is not enough for sale.
+export function fill(asks, amt) {
+  const list = [...(asks || [])].filter(a => +a.price > 0 && +a.size > 0).sort((a, b) => a.price - b.price); if (!list.length) return null;
+  let left = amt > 0 ? amt : 0, shares = 0;
+  for (const a of list) { const spend = Math.min(left, a.price * a.size); shares += spend / a.price; left -= spend; if (left < 1e-9) break; }
+  return { price: String(list[0].price), avg: shares && left < 1e-9 ? amt / shares : shares ? null : +list[0].price };
 }
 
 // The calendar date of a moment in Eastern time, as '2027-01-05'.

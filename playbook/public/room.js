@@ -73,8 +73,11 @@ export class Room {
       if (!/^[a-z0-9-]{3,200}$/.test(m.slug) || ![0, 1].includes(m.side) || !m.name) fail('Choose the bet from the list again.');
       k.mkt = m;
     }
+    if (d.mkt && d.priced) k.priced = d.priced; // when the server read this price from Polymarket
     return k;
   }
+  // Changing the amount or note of a posted bet keeps the price it was posted at.
+  kept(d) { const k = d.a === 'fix' && this.picks[d.n - 1]; return k?.priced && k.mkt.slug === d.mkt?.slug && k.mkt.side === +d.mkt.side ? { odds: k.odds, priced: k.priced } : null; }
   afford(k, picks) { const s = series(picks); if (k.amt > s.free) fail('You have $' + s.free.toFixed(2) + ' free in the bankroll.'); }
   store(p) { this.picks[p.n - 1] = p; this.save('pick:' + String(p.n).padStart(5, '0'), p); return { e: 'pick', k: p }; }
   // Runs one action. Returns events; an event can be a function of the person who receives it, and null sends nothing.

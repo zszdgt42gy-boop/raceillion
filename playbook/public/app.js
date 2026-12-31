@@ -1,4 +1,4 @@
-import { odds, cents, dateOf, tally, month, series, change } from './rules.js';
+import { odds, american, cents, dateOf, tally, month, series, change } from './rules.js';
 import { sides, hue, inkOn } from './teams.js';
 import { FACES } from './room.js';
 import { connect, post } from './connection.js';
@@ -63,7 +63,8 @@ function betCard(k) {
     card.append(m, el('p', null, 'clock', el('span', started ? 'Started ' + when(k.start) : 'Starts ' + when(k.start)), c));
   }
   card.append(el('div', null, 'head', el('h3', k.pick), ...(k.result ? [el('span', k.result === 'push' ? 'Push' : plus(d))] : [])), ...(k.result ? [el('p', NAME[k.result] + ', ' + k.game + ', ' + day(k.start), 'dim')] : []));
-  card.append(k.result ? el('p', money(k.amt) + ' at ' + odds(k.odds).t + (k.by === 'auto' ? '' : ', graded by Abdullah'), 'dim') : dl('stats', [['Odds', odds(k.odds).t], ['Amount', money(k.amt)], ['Limit', odds(k.worst).t]]));
+  card.append(k.result ? el('p', money(k.amt) + ' at ' + odds(k.odds).t + (k.by === 'auto' ? '' : ', graded by Abdullah'), 'dim') : dl('stats', [['Odds', price(k.odds)], ['Amount', money(k.amt)], ['Limit', odds(k.worst).t]]));
+  if (k.priced) card.append(el('p', 'Polymarket price at ' + when(k.priced), 'dim'));
   if (k.note && !k.result) card.append(el('p', k.note));
   // Only what is out of the ordinary gets a line of its own.
   const notes = [!k.result && k.check ? 'Polymarket had no clear winner, so Abdullah will grade it' : !k.result && started && 'Waiting for the result', k.posted > k.start && 'Posted after the start',
@@ -85,6 +86,8 @@ function betCard(k) {
   if (foot.children.length) card.append(foot); if (b.children.length) card.append(b); card.append(err);
   return card;
 }
+// 49¢ (+104). American odds stay as they are.
+const price = v => { const o = odds(v); return o.t.endsWith('¢') ? o.t + ' (' + american(o.p) + ')' : o.t; };
 const face = name => { const a = el('span', [...name.replace(/^Sample/, '')][0].toUpperCase(), 'face'); a.style.background = name === 'Abdullah' ? 'var(--gold)' : hue(name); if (name === 'Abdullah') a.style.color = '#111'; a.title = name; a.setAttribute('aria-hidden', 'true'); return a; };
 // Who tailed: faces when members can see each other, and always the number.
 function tailers(k, c) {
@@ -121,7 +124,7 @@ function chart(bets, from) {
   return el('div', null, 'chart', plot, note);
 }
 const share = k => k.result ? [NAME[k.result].toUpperCase() + ': ' + k.pick, plus(change(k.result, k.amt, k.odds)), 'Record: ' + rec(tally(S.picks)), location.origin].join('\n')
-  : [k.pick, k.game, 'Odds: ' + odds(k.odds).t, 'Skip if worse than: ' + odds(k.worst).t, 'Amount: ' + money(k.amt), 'Starts: ' + when(k.start), 'Tail it: ' + location.origin].join('\n');
+  : [k.pick, k.game, 'Odds: ' + price(k.odds), 'Skip if worse than: ' + odds(k.worst).t, 'Amount: ' + money(k.amt), 'Starts: ' + when(k.start), 'Tail it: ' + location.origin].join('\n');
 function feed() {
   const items = [...S.msgs.map(m => ({ t: m.t, m })), ...S.picks.map(k => ({ t: k.posted, k }))].sort((a, b) => a.t < b.t ? -1 : 1);
   if (!items.length) return $('feed').replaceChildren(el('p', host() ? 'No bets yet. Tap New bet to post the first one.' : 'No bets yet. They show up here when Abdullah posts.', 'dim'));
@@ -190,32 +193,56 @@ const found = () => {
   $('found').replaceChildren(...hits.slice(0, 60).map(c => { const b = btn(null, '', () => choose(c)); b.append(el('span', c.text), el('b', odds(c.price)?.t || '')); return b; }), ...(hits.length > 60 ? [el('p', 'Search to see ' + (hits.length - 60) + ' more.', 'dim')] : hits.length ? [] : [el('p', 'Nothing matches.')]));
 };
 function choose(c) {
-  mkt = { slug: c.slug, side: c.side, name: c.name }; const cents3 = v => String(Math.min(.99, Math.round(v * 1000) / 1000));
-  $('f-pick').value = c.text; $('f-game').value = list.title; $('f-odds').value = cents3(c.price); $('f-worst').value = cents3(c.price + .03); $('f-start').value = local(list.start); linked();
+  mkt = { slug: c.slug, side: c.side, name: c.name }; 
+  $('f-pick').value = c.text; $('f-game').value = list.title; $('f-start').value = local(list.start); quote = null; autoLimit = true; linked(); refresh();
 }
 // The form has two steps: find the bet, then fill in the amount.
-function linked() { const full = !!mkt || byhand; $('finder').hidden = full; $('fields').hidden = $('betpost').hidden = !full; $('byhand').hidden = full; $('linked').hidden = !full; $('linked').firstElementChild.textContent = mkt ? 'Grades itself if you keep this bet and line.' : 'You grade this one.'; $('unlink').textContent = mkt ? 'Pick another' : 'Find it on Polymarket'; hint(); }
+function linked() { const full = !!mkt || byhand; $('f-odds').placeholder = mkt ? 'Getting price' : '-110 or 0.55'; $('finder').hidden = full; $('fields').hidden = $('betpost').hidden = !full; $('byhand').hidden = full; $('linked').hidden = !full; $('linked').firstElementChild.textContent = mkt ? 'Grades itself if you keep this bet and line.' : 'You grade this one.'; $('unlink').textContent = mkt ? 'Pick another' : 'Find it on Polymarket'; hint(); }
+// The live Polymarket price: read every 3 seconds while the form is open, and never kept once a read fails.
+let quote = null, autoLimit = true, reading = 0;
+const following = () => $('betbox').open && mkt && !(editing?.priced && editing.mkt.slug === mkt.slug && editing.mkt.side === mkt.side);
+function priced(q) {
+  const moved = quote && q && quote.price !== q.price; quote = q; $('f-odds').value = q ? price(q.price) : ''; $('f-odds').placeholder = 'Getting price';
+  if (q && autoLimit) $('f-worst').value = String(+Math.min(.99, Math.max(+q.price, +q.price + .03)).toFixed(4));
+  if (moved) { $('f-odds').classList.remove('moved'); void $('f-odds').offsetWidth; $('f-odds').classList.add('moved'); } hint();
+}
+async function refresh() {
+  if (!following() || document.hidden) return; const id = ++reading, m = mkt;
+  try { const q = await send({ a: 'price', mkt: m, amt: num('f-amt') }); if (id === reading && m === mkt) { priced(q); if ($('betmsg').dataset.price) say('betmsg', ''); delete $('betmsg').dataset.price; } }
+  catch (e) { if (id === reading && m === mkt) { priced(null); $('f-odds').placeholder = 'No price'; say('betmsg', e.message.replace(', so nothing was posted', '') ); $('betmsg').dataset.price = 1; } }
+}
+setInterval(refresh, 3000);
 let second = false;
 function hint() {
   const s = series(S.picks.filter(k => k.n !== editing?.n)), d = $('f-start').value && dateOf($('f-start').value), other = d && S.picks.some(k => k.n !== editing?.n && dateOf(k.start) === d);
   $('amthint').textContent = '25% of your ' + money(s.bank) + ' bankroll is ' + money(cents(s.bank * .25)) + '.' + (s.risk ? ' ' + money(s.risk) + ' is on open bets.' : '') + (other ? ' You already have a bet that day.' : '');
+  const live = following(), a = num('f-amt'); $('f-odds').readOnly = !!mkt; $('betpost').disabled = !!live && !quote;
+  if (live && quote && a > 0) {
+    const avg = quote.avg, fee = quote.rate * a * (1 - (avg || +quote.price));
+    $('amthint').textContent += (avg === null ? ' There is not enough for sale to fill this amount.' : avg - quote.price > 5e-5 ? ' This amount would pay about ' + odds(avg.toFixed(4)).t + ' on average.' : '') + (fee >= .005 ? ' Polymarket\'s fee is about ' + money(cents(fee)) + '.' : '');
+  }
   second = !!other; $('betpost').textContent = editing ? 'Save changes' : second ? 'Post a second bet' : 'Post bet';
 }
 function openBet(k = null) {
   editing = k; mkt = k?.mkt || null; byhand = !!k && !mkt; list = []; say('betmsg', ''); $('found').replaceChildren(); $('f-find').hidden = true; $('f-link').value = '';
   for (const f of F) $('f-' + f).value = k ? k[f] : ''; if (!k) $('f-amt').value = Math.min(cents(series(S.picks).bank * .25), Math.max(0, series(S.picks).free));
-  $('f-start').value = k ? local(k.start) : ''; $('bettitle').textContent = k ? 'Change bet ' + k.n : 'New bet'; linked(); $('betbox').showModal();
+  if (k?.priced) $('f-odds').value = price(k.odds); quote = null; autoLimit = !k; delete $('betmsg').dataset.price; $('f-odds').placeholder = '-110 or 0.55'; $('f-start').value = k ? local(k.start) : ''; $('bettitle').textContent = k ? 'Change bet ' + k.n : 'New bet'; $('betbox').showModal(); linked(); refresh();
 }
 $('newbet').addEventListener('click', () => openBet());
 $('f-link').addEventListener('change', e => e.target.value.trim() && pull(e.target.value));
-$('f-find').addEventListener('input', found); $('f-start').addEventListener('change', hint);
-$('unlink').addEventListener('click', () => { mkt = null; byhand = false; linked(); });
+$('f-find').addEventListener('input', found); $('f-start').addEventListener('change', hint); $('f-amt').addEventListener('input', hint); $('f-worst').addEventListener('input', () => { autoLimit = false; });
+$('unlink').addEventListener('click', () => { if (mkt) $('f-odds').value = ''; mkt = null; byhand = false; linked(); });
 $('byhand').addEventListener('click', () => { byhand = true; linked(); $('f-pick').focus(); });
 $('betform').addEventListener('keydown', e => { if (e.key === 'Enter' && ['f-link', 'f-find'].includes(e.target.id)) { e.preventDefault(); if (e.target.id === 'f-link' && e.target.value.trim()) pull(e.target.value); } });
 const num = id => parseFloat($(id).value.replace(/[$,\s]/g, ''));
 $('betform').addEventListener('submit', async e => {
   e.preventDefault(); if ($('fields').hidden) return; const start = new Date($('f-start').value); if (isNaN(start)) return say('betmsg', 'Add the start time.');
-  $('betpost').disabled = true; await run('betmsg', { a: editing ? 'fix' : 'pick', n: editing?.n, ...Object.fromEntries(F.map(f => [f, $('f-' + f).value])), amt: num('f-amt'), start: start.toISOString(), mkt }, () => $('betbox').close()); $('betpost').disabled = false;
+  const live = following(), was = quote?.price; if (live && !quote) return;
+  $('betpost').disabled = true; reading++;
+  await run('betmsg', { a: editing ? 'fix' : 'pick', n: editing?.n, ...Object.fromEntries(F.map(f => [f, $('f-' + f).value])), ...(live ? { odds: was } : mkt ? { odds: editing.odds } : {}), amt: num('f-amt'), start: start.toISOString(), mkt }, x => {
+    if (!x?.moved) return $('betbox').close();
+    priced(x.moved); say('betmsg', 'The price moved from ' + odds(was).t + ' to ' + odds(x.moved.price).t + '. Post again to use ' + odds(x.moved.price).t + '.');
+  }); hint(); $('betpost').disabled = !!following() && !quote;
 });
 $('say').addEventListener('submit', e => { e.preventDefault(); run('saymsg', { a: 'msg', text: $('saytext').value }, () => { $('saytext').value = ''; }); });
 
